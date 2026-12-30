@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tumhara Care Corner</title>
+<meta name="claude:search" content="A Hinglish period care page: mood-based comfort messages, a next-period date estimator, a water counter and a heart-catching mini game.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fbe9ee;--card:#fff;--ink:#43142f;--hot:#b8325f;--soft:#f3cbd8;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#250d1c;--card:#381529;--ink:#fbe4ec;--hot:#ff86ad;--soft:#5c2543;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#250d1c;--card:#381529;--ink:#fbe4ec;--hot:#ff86ad;--soft:#5c2543;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.5 'Baloo 2',system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:24px 16px}
+h1{font-size:2.1rem;line-height:1.15;margin:0 0 8px}
+h2{font-size:1.3rem;margin:0 0 8px}
+section{background:var(--card);border-radius:24px;padding:18px;margin:16px 0}
+button,input{font:inherit;color:var(--ink);border-radius:14px;border:2px solid var(--soft);background:var(--card);padding:8px 14px}
+button{cursor:pointer}button:active{background:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+label{display:block;margin:8px 0}label input{width:100%}
+.big{color:var(--hot);font-size:1.35rem;font-weight:700}
+#game{position:relative;height:260px;overflow:hidden;background:var(--bg);border-radius:18px;margin-top:8px}
+#heart{position:absolute;display:none;font-size:2rem;border:0;background:none;padding:6px}
+#cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:10px 0;text-align:center}
+#cal button{padding:2px 0;min-height:54px;border-radius:10px;font-size:14px;line-height:1.1}#cal button.on{background:var(--hot);color:var(--card);border-color:var(--hot)}#cal small{display:block;font-size:9px}
+#box{display:grid;gap:6px;position:relative}#box button{min-height:52px}
+#rem{position:fixed;bottom:0;left:0;right:0;background:var(--hot);color:var(--card);padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));text-align:center}
+</style>
+</head>
+<body>
+<main>
+<button id="login" hidden>Google se login karo</button>
+<div id="rem" hidden><span id="rt"></span> <button id="ok">Theek hai</button></div>
+<h1 id="hi">Hey jaan, main hoon na 🌸</h1>
+<input id="name" placeholder="Apna naam likho" aria-label="Naam">
+
+<section>
+<h2>Aaj kaisa lag raha hai?</h2>
+<div class="row" id="moods"></div>
+<p id="saw"></p>
+<p class="big" id="msg" aria-live="polite">Ek button dabao.</p>
+<p id="tip"></p>
+</section>
+
+<section>
+<h2>Period calendar</h2>
+<div class="row"><button id="pv">‹</button><input type="month" id="mon" min="2027-01" aria-label="Mahina khojo"><button id="nx">›</button></div>
+<div id="cal"></div>
+<div id="panel" hidden><b id="pd"></b><label>Time<input type="time" id="tm"></label>
+<div class="row"><button id="bs">Yahan shuru hua</button><button id="be">Yahan khatam hua</button><button id="bx">Entry hatao</button></div></div>
+<label>Cycle kitne din ka?<input type="number" id="len" value="28" min="15" max="60" onchange="draw()"></label><p class="big" id="next" aria-live="polite"></p><small>Andaza hai, pregnancy rokne ke liye use mat karna.</small> <small id="sync"></small>
+</section>
+<section>
+<h2>Message bhejo</h2>
+<p class="big" id="got" aria-live="polite"></p>
+<label>Message<input id="mt" value="Pani piyo 💧" maxlength="200"></label>
+<div class="row"><button id="send">Page par bhejo</button><button id="wa">WhatsApp se bhejo</button></div>
+<small id="ms"></small>
+</section>
+<section>
+<h2>Paani piya?</h2>
+<p class="big" id="water"></p>
+<p id="pl" aria-live="polite"></p>
+<button id="sip">Ek glass pi liya 💧</button> <button id="unsip">− 1 kam karo</button>
+</section>
+
+<section><h2>Mini games</h2><div class="row" id="tabs"></div><p id="st" aria-live="polite"></p><div id="box"></div></section>
+<section>
+<h2>Ek secret note</h2>
+<button id="open">Note kholo 💌</button>
+<p id="note" hidden>Tumhe strong banne ki zarurat nahi hai aaj. Aaram karo, nakhre karo, chocolate maango. Main saath hoon. ❤️</p>
+</section>
+
+<small>Dard bahut tez ho, bleeding bahut zyada ho, chakkar aaye ya bukhar ho, to doctor ko dikhana.</small>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// Firebase console se apna config yahan paste karo
+const CONFIG={apiKey:"AIzaSyBqeqoEa66jFAqwm50NKxACIXmSeXCeKr4",authDomain:"periods-tracker-c3161.firebaseapp.com",projectId:"periods-tracker-c3161",appId:"1:756030218335:web:ffdacdcb1cc9ef77893bea"};
+const cloud=new Promise(done=>{
+if(!window.firebase||CONFIG.apiKey==="PASTE")return done(null);
+firebase.initializeApp(CONFIG);
+const b=document.getElementById('login');
+b.onclick=()=>firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>alert('Login nahi hua: '+e.code));
+firebase.auth().onAuthStateChanged(u=>{b.hidden=!!u;if(u)done(firebase.firestore())})});
+</script>
+<script>
+const $=id=>document.getElementById(id);
+const get=k=>{try{return localStorage.getItem('pc-'+k)}catch(e){return null}};
+const set=(k,v)=>{try{localStorage.setItem('pc-'+k,v)}catch(e){}};
+
+const moods={
+'Dard 😣':['Aww, idhar aao. Virtual jhappi 🤗','Pet ya kamar pe garam paani ki bottle rakho (kapde mein lapet ke) aur aaram karo.'],
+'Gussa 😤':['Gussa allowed hai. Galti meri hi hogi 😌','Thodi der akele baitho, gaana suno, lambi saans lo.'],
+'Udaas 🥺':['Tum bahut pyari ho, aaj bhi.','Comfort show lagao ya mujhe call karo.'],
+'Thakaan 😴':['Aaj kuch prove nahi karna.','Thodi neend lo aur kuch halka kha lo.'],
+'Cravings 🍫':['Order pakka. Bolo kya chahiye?','Chocolate ke saath kuch fruit ya garam soup bhi.']};
+for(const m in moods){const b=document.createElement('button');b.textContent=m;b.onclick=()=>{$('msg').textContent=moods[m][0];$('tip').textContent=moods[m][1];if(db)db.doc('m/mood').set({t:m+' ('+new Date().toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+')'}).catch(()=>{})};$('moods').append(b)}
+
+function greet(){const n=$('name').value.trim();$('hi').textContent='Hey '+(n||'jaan')+', main hoon na 🌸'}
+$('name').value=get('name')||'';$('name').oninput=()=>{set('name',$('name').value);greet()};greet();
+
+let P={},db=null,sel='';
+try{P=JSON.parse(get('p'))||{}}catch(e){}
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const D=k=>new Date(k+'T00:00'),nice=k=>D(k).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+const find=k=>Object.keys(P).find(a=>k>=a&&k<=(P[a].end||a));
+function draw(){
+const [y,m]=$('mon').value.split('-').map(Number),c=$('cal');c.textContent='';
+'Sun Mon Tue Wed Thu Fri Sat'.split(' ').forEach(x=>c.append(Object.assign(document.createElement('b'),{textContent:x})));
+for(let i=new Date(y,m-1,1).getDay();i--;)c.append(document.createElement('span'));
+for(let i=1;i<=new Date(y,m,0).getDate();i++){const k=iso(new Date(y,m-1,i)),b=document.createElement('button'),a=find(k);b.textContent=i;
+if(a){b.className='on';const t=k===a?P[a].st:k===P[a].end?P[a].et:'';if(t)b.append(Object.assign(document.createElement('small'),{textContent:t}))}
+b.onclick=()=>{sel=k;if(a===k){save(k);$('panel').hidden=true;return}if(a&&P[a].end===k){const{end,et,...r}=P[a];save(a,r);$('panel').hidden=true;return}$('panel').hidden=false;$('pd').textContent=nice(k);const n=new Date();$('tm').value=n.toTimeString().slice(0,5)};c.append(b)}
+const last=Object.keys(P).sort().pop();
+if(last){const d=D(last);d.setDate(d.getDate()+(+$('len').value||28));$('next').textContent='Agla andaza: '+nice(iso(d))}else $('next').textContent='Shuru wali date pe click karo.'}
+function save(k,v){if(v)P[k]=v;else delete P[k];set('p',JSON.stringify(P));draw();
+if(db){const r=db.collection('p').doc(k);(v?r.set(v):r.delete()).catch(()=>$('sync').textContent='Sync nahi hua. Sirf is phone mein save hai.')}}
+$('bs').onclick=()=>{const a=find(sel);if(a&&a!==sel){$('pd').textContent='Yeh date pehle se bhari hai.';return}save(sel,{...P[sel],st:$('tm').value})};
+$('be').onclick=()=>{const a=Object.keys(P).filter(k=>k<=sel).sort().pop();if(!a||(D(sel)-D(a))/864e5>14){$('pd').textContent='Pehle shuru wali date lagao (15 din ke andar).';return}save(a,{...P[a],end:sel,et:$('tm').value})};
+$('bx').onclick=()=>{const a=find(sel);if(a)save(a)};
+const now=iso(new Date()).slice(0,7);$('mon').value=now<'2027-01'?'2027-01':now;
+const step=n=>{const [y,m]=$('mon').value.split('-').map(Number),v=iso(new Date(y,m-1+n,1)).slice(0,7);if(v>='2027-01'){$('mon').value=v;draw()}};
+$('pv').onclick=()=>step(-1);$('nx').onclick=()=>step(1);$('mon').onchange=()=>{if($('mon').value<'2027-01')$('mon').value='2027-01';draw()};
+$('len')||document.body.append(Object.assign(document.createElement('input'),{id:'len',type:'hidden',value:28}));draw();
+$('sync').textContent='Abhi sirf is phone mein save ho raha hai.';
+(async()=>{db=await cloud;if(!db)return;
+db.doc('m/last').onSnapshot(s=>{if(s.exists)$('got').textContent='💬 '+s.data().t},()=>{});
+db.doc('m/mood').onSnapshot(s=>{if(s.exists)$('saw').textContent='Aakhri mood: '+s.data().t},()=>{});
+db.collection('p').onSnapshot(q=>{P={};q.docs.forEach(d=>P[d.id]={...d.data()});set('p',JSON.stringify(P));$('sync').textContent='Shared calendar se juda hai.';draw()},()=>$('sync').textContent='Sync abhi band hai.')})();
+setInterval(()=>{const t=iso(new Date()),a=Object.keys(P).sort().pop();if(a&&t>=a&&(P[a].end?t<=P[a].end:(D(t)-D(a))/864e5<7))$('rem').hidden=false,$('rt').textContent=pani()},36e5);
+$('send').onclick=()=>{if(!db){$('ms').textContent='Abhi sync band hai, WhatsApp use karo.';return}db.doc('m/last').set({t:$('mt').value}).then(()=>$('ms').textContent='Page par pahunch gaya.').catch(()=>$('ms').textContent='Nahi gaya, WhatsApp use karo.')};
+$('wa').onclick=()=>window.open('https://wa.me/?text='+encodeURIComponent($('mt').value),'_blank');
+const W=[
+['Jaanu,','Oye pagli,','Suno na,','Meri jaan,','Babu,','Cutie,','Meri rani,','Oye hero,','Sweetu,','Meri gudiya,','Suniye madam,','Pyari,','Meri billi,','Jaan-e-man,','Meri moti si khushi,'],
+['paani pi lo na,','ek glass paani ho jaye,','bottle uthao zara,','thoda sa paani pi lo,','chalo ek ghoont lo,','paani ko bhool gayi kya,','mere liye paani pi lo,','phone chhodo aur paani piyo,','gala sookh gaya hoga,','ab koi bahana nahi,','aaram se paani piyo,','glass tumhara wait kar raha hai,','chhota sa kaam hai, paani piyo,','meri baat maan lo,','paani wala break lo,'],
+['warna main naraz ho jaunga.','mujhe tumhari fikar hai.','phir jitna chaho nakhre karo.','achhi bachi ban jao.','socho main pila raha hoon.','tumhari smile ke liye.','main yaad dilata rahunga.','aaj khayal rakhna banta hai.','phir aaram kar lena.','bas itni si request hai.','tum meri ho, dhyan rakho.','inaam mein jhappi milegi.','mera dil khush ho jayega.','phir mujhe batana.','der mat karo.'],
+['😘','🥺','💧','❤️','🤗','🌸','😌','💕','🙈','✨','🫶','😊','💖','🌷','🧸']];
+function pani(){const n=+get('pn')||0;set('pn',n+1);let x=(n*7919+4321)%50625;return W.map(l=>{const t=l[x%15];x=Math.floor(x/15);return t}).join(' ')}
+$('mt').value=pani();
+$('ok').onclick=()=>$('rem').hidden=true;
+const day='w-'+new Date().toDateString();let w=+get(day)||0;
+const showW=()=>$('water').textContent='Aaj: '+w+' glass';
+$('sip').onclick=()=>{set(day,++w);showW();$('pl').textContent=pani()};
+$('unsip').onclick=()=>{if(w>0){set(day,--w);showW()}};showW();
+
+let timer;
+const say=t=>$('st').textContent=t,R=n=>Math.floor(Math.random()*n);
+function grid(n,cols){const x=$('box');x.textContent='';x.style.gridTemplateColumns='repeat('+cols+',1fr)';return Array.from({length:n},()=>x.appendChild(document.createElement('button')))}
+function catcher(icon,many){return()=>{let sc=0,left=20;const c=grid(16,4),put=()=>{c.forEach(b=>b.textContent='');for(let i=0;i<many;i++)c[R(16)].textContent=icon};
+c.forEach(b=>b.onclick=()=>{if(left&&b.textContent){b.textContent='';say('Score: '+ ++sc)}});put();say('20 second, jaldi!');
+timer=setInterval(()=>{if(--left)put();else{clearInterval(timer);say('Khatam! Score: '+sc)}},1000)}}
+const G={'Dil pakdo':catcher('💖',1),'Bubble phodo':catcher('🫧',5),
+'Jodi milao':()=>{const v='🍫🌸🧸🍓🍕🐱'.match(/./gu),a=[...v,...v].sort(()=>Math.random()-.5),c=grid(12,4);let p=null,lock=0,m=0;say('Jodiyan dhundo');
+c.forEach((b,i)=>b.onclick=()=>{if(lock||b.textContent)return;b.textContent=a[i];if(p===null){p=i;return}const o=c[p];p=null;if(o.textContent===a[i]){if(++m===6)say('Jeet gayi! 🎉')}else{lock=1;setTimeout(()=>{o.textContent=b.textContent='';lock=0},700)}})},
+'Zero kata':()=>{const c=grid(9,3),W=['012','345','678','036','147','258','048','246'],win=x=>W.some(l=>[...l].every(i=>c[i].textContent===x));let end=0;say('Tum ❌ ho');
+c.forEach(b=>b.onclick=()=>{if(end||b.textContent)return;b.textContent='❌';if(win('❌')){end=1;return say('Tum jeeti!')}const f=c.filter(x=>!x.textContent);if(!f.length)return say('Draw');f[R(f.length)].textContent='⭕';if(win('⭕')){end=1;say('Phone jeet gaya')}})},
+'Patthar kagaz':()=>{const v=['✊','✋','✌️'];say('Chuno');grid(3,3).forEach((b,i)=>{b.textContent=v[i];b.onclick=()=>{const o=R(3),d=(i-o+3)%3;say('Phone: '+v[o]+' '+(d===0?'Barabar':d===1?'Tum jeeti!':'Phone jeeta'))}})},
+'Number socho':()=>{const n=1+R(20);let t=0;say('1 se 20 mein number pehchano');grid(20,5).forEach((b,i)=>{b.textContent=i+1;b.onclick=()=>{t++;say(i+1===n?'Sahi! '+t+' koshish mein':i+1<n?'Aur bada':'Aur chhota')}})}};
+for(const k in G){const b=$('tabs').appendChild(document.createElement('button'));b.textContent=k;b.onclick=()=>{clearInterval(timer);G[k]()}}
+const N=[
+['Meri jaan,','Suno pyari,','Oye cutie,','Meri rani,','Sweetheart,','Jaanu,','Meri favourite insaan,','Pyari si ladki,','Meri smile ki wajah,','Hello gorgeous,','Meri gudiya,','Suno na,','Meri sunshine,','Dil ki malkin,','Meri best friend,'],
+['aaj aaram karna allowed hai.','tum bahut strong ho.','thoda nakhra bilkul chalega.','mood jaisa bhi ho, theek hai.','tumhari smile yaad aa rahi hai.','aaj khud pe pyaar lutao.','har kaam aaj zaruri nahi.','rona aaye to ro lena.','tum jaisi ho, pyari ho.','aaj dheere chalna bhi theek hai.','main tumhari side hoon.','tumhara khayal dil mein hai.','thakna koi galti nahi.','tum akeli nahi ho.','aaj tum queen ho.'],
+['Garam kuch pi lo.','Paani paas rakhna.','Kambal mein ghus jao.','Apna favourite show lagao.','Thoda sa so lo.','Kuch achha kha lo.','Lambi saans lo.','Pasand ka gaana suno.','Chocolate ka haq banta hai.','Aaram wale kapde pehno.','Phone rakh ke aankhen band karo.','Jo mann kare mujhe batao.','Halka sa stretch kar lo, agar mann ho.','Takiya gale lagao.','Khud ko time do.'],
+['Main saath hoon. ❤️','Bahut saara pyaar. 💕','Virtual jhappi bheji hai. 🤗','Tumhara wala. 💌','Call karna jab mann ho. 📞','Miss you. 🌸','Love you. 💖','Nazar na lage. 🧿','Muskura do ab. 😊','Hamesha tumhari team mein. 🤝','Mathe pe pyaari si kiss. 😘','Tum special ho. ✨','Jaldi milte hain. 🫶','Apna dhyan rakhna. 🌷','Tumhara fan, hamesha. ⭐']];
+$('open').onclick=()=>{const n=+get('note')||0;set('note',n+1);let x=(n*7919+Math.floor(Math.PI*1000))%50625;
+$('note').textContent=N.map(l=>{const t=l[x%15];x=Math.floor(x/15);return t}).join(' ');$('note').hidden=false;$('open').textContent='Agla note kholo 💌'};
+</script>
+</body>
+</html>
